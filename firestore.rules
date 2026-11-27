@@ -1,0 +1,197 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidStudioProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.artistAlias is string && data.artistAlias.size() >= 1 && data.artistAlias.size() <= 60 &&
+             data.preferredBufferMode in ['LOW_LATENCY', 'ECO_LOW_CPU'] &&
+             data.defaultTargetLufs is number && data.defaultTargetLufs >= -24.0 && data.defaultTargetLufs <= -6.0;
+    }
+
+    function isValidFreestyleSession(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.beatName is string && data.beatName.size() >= 1 && data.beatName.size() <= 120 &&
+             data.beatBpm is int && data.beatBpm >= 40 && data.beatBpm <= 240 &&
+             data.routingMode in ['DUAL_STEM_INTERNAL', 'EXTERNAL_PLAYBACK_CAPTURE', 'MIC_ONLY'] &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 86400000 &&
+             data.sampleRate is int && (data.sampleRate == 44100 || data.sampleRate == 48000) &&
+             data.noiseFloorDb is number && data.noiseFloorDb >= -120.0 && data.noiseFloorDb <= 0.0 &&
+             data.peakDb is number && data.peakDb >= -120.0 && data.peakDb <= 0.0 &&
+             data.vocalGainDb is number && data.vocalGainDb >= -24.0 && data.vocalGainDb <= 24.0 &&
+             data.beatGainDb is number && data.beatGainDb >= -24.0 && data.beatGainDb <= 24.0 &&
+             data.latencyOffsetMs is int && data.latencyOffsetMs >= -500 && data.latencyOffsetMs <= 500 &&
+             data.noiseGateDb is number && data.noiseGateDb >= -80.0 && data.noiseGateDb <= -10.0 &&
+             data.highPassHz is int && data.highPassHz >= 20 && data.highPassHz <= 300 &&
+             data.eqLowDb is number && data.eqLowDb >= -12.0 && data.eqLowDb <= 12.0 &&
+             data.eqMidDb is number && data.eqMidDb >= -12.0 && data.eqMidDb <= 12.0 &&
+             data.eqHighDb is number && data.eqHighDb >= -12.0 && data.eqHighDb <= 12.0 &&
+             data.compThresholdDb is number && data.compThresholdDb >= -40.0 && data.compThresholdDb <= 0.0 &&
+             data.compRatio is number && data.compRatio >= 1.0 && data.compRatio <= 12.0 &&
+             data.targetLufs is number && data.targetLufs >= -24.0 && data.targetLufs <= -6.0 &&
+             data.autoNormalizeEnabled is bool &&
+             data.aiCleanedApplied is bool &&
+             (!('aiSummary' in data) || data.aiSummary == null || (data.aiSummary is string && data.aiSummary.size() <= 1500)) &&
+             data.status in ['RAW', 'MIXED', 'MASTERED'];
+    }
+
+    function isValidDistributionRelease(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             isValidId(data.sessionId) &&
+             data.trackTitle is string && data.trackTitle.size() >= 1 && data.trackTitle.size() <= 100 &&
+             data.artistName is string && data.artistName.size() >= 1 && data.artistName.size() <= 80 &&
+             data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40 &&
+             (!('moodTags' in data) || data.moodTags == null || (data.moodTags is string && data.moodTags.size() <= 200)) &&
+             (!('bioPitch' in data) || data.bioPitch == null || (data.bioPitch is string && data.bioPitch.size() <= 1000)) &&
+             data.targetPlatform is string && data.targetPlatform.size() >= 1 && data.targetPlatform.size() <= 60 &&
+             data.masteredFormat in ['WAV_16', 'WAV_24', 'M4A_256'] &&
+             data.lufsVerified is bool &&
+             data.status in ['DRAFT', 'READY', 'DISPATCHED'];
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'artistAlias', 'preferredBufferMode', 'defaultTargetLufs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'artistAlias', 'preferredBufferMode', 'defaultTargetLufs', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStudioProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidStudioProfile(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['artistAlias', 'preferredBufferMode', 'defaultTargetLufs', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'beatName', 'beatBpm', 'routingMode',
+                           'durationMs', 'sampleRate', 'noiseFloorDb', 'peakDb',
+                           'vocalGainDb', 'beatGainDb', 'latencyOffsetMs',
+                           'noiseGateDb', 'highPassHz', 'eqLowDb', 'eqMidDb', 'eqHighDb',
+                           'compThresholdDb', 'compRatio', 'targetLufs',
+                           'autoNormalizeEnabled', 'aiCleanedApplied', 'status',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'beatName', 'beatBpm', 'routingMode',
+                           'durationMs', 'sampleRate', 'noiseFloorDb', 'peakDb',
+                           'vocalGainDb', 'beatGainDb', 'latencyOffsetMs',
+                           'noiseGateDb', 'highPassHz', 'eqLowDb', 'eqMidDb', 'eqHighDb',
+                           'compThresholdDb', 'compRatio', 'targetLufs',
+                           'autoNormalizeEnabled', 'aiCleanedApplied', 'aiSummary', 'status',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidFreestyleSession(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidFreestyleSession(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           // Action: Mix & Master DSP adjustments
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'vocalGainDb', 'beatGainDb', 'latencyOffsetMs',
+                             'noiseGateDb', 'highPassHz', 'eqLowDb', 'eqMidDb', 'eqHighDb',
+                             'compThresholdDb', 'compRatio', 'targetLufs',
+                             'autoNormalizeEnabled', 'status', 'updatedAt'
+                           ]) ||
+                           // Action: Apply AI cleanup & mastering analysis
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'noiseGateDb', 'highPassHz', 'eqLowDb', 'eqMidDb', 'eqHighDb',
+                             'compThresholdDb', 'compRatio', 'targetLufs',
+                             'autoNormalizeEnabled', 'aiCleanedApplied', 'aiSummary',
+                             'status', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /releases/{releaseId} {
+        allow get: if isOwner(userId) && isValidId(releaseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(releaseId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'sessionId', 'trackTitle', 'artistName', 'genre',
+                           'targetPlatform', 'masteredFormat', 'lufsVerified', 'status',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'sessionId', 'trackTitle', 'artistName', 'genre',
+                           'moodTags', 'bioPitch', 'targetPlatform', 'masteredFormat',
+                           'lufsVerified', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidDistributionRelease(incoming()) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/sessions/$(incoming().sessionId));
+
+        allow update: if isSignedIn() &&
+                         isValidDistributionRelease(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(releaseId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().sessionId == existing().sessionId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         existing().status != 'DISPATCHED' &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'trackTitle', 'artistName', 'genre', 'moodTags', 'bioPitch',
+                             'targetPlatform', 'masteredFormat', 'lufsVerified', 'status', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(releaseId);
+      }
+    }
+  }
+}

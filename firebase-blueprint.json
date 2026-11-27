@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "StudioProfile": {
+      "title": "StudioProfile",
+      "description": "User studio preferences and artist profile stored per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID." },
+        "artistAlias": { "type": "string", "description": "Creator display name or artist alias." },
+        "preferredBufferMode": {
+          "type": "string",
+          "enum": ["LOW_LATENCY", "ECO_LOW_CPU"],
+          "description": "Audio engine buffering preset for device performance."
+        },
+        "defaultTargetLufs": { "type": "number", "description": "Default loudness target in LUFS." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "artistAlias", "preferredBufferMode", "defaultTargetLufs", "createdAt", "updatedAt"]
+    },
+    "FreestyleSession": {
+      "title": "FreestyleSession",
+      "description": "A recorded freestyle cut with beat metadata and non-destructive mixing/mastering DSP parameters.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Session title." },
+        "beatName": { "type": "string", "description": "Beat title or imported file name." },
+        "beatBpm": { "type": "integer", "description": "Beat tempo in BPM." },
+        "routingMode": {
+          "type": "string",
+          "enum": ["DUAL_STEM_INTERNAL", "EXTERNAL_PLAYBACK_CAPTURE", "MIC_ONLY"],
+          "description": "Signal routing mode used during recording."
+        },
+        "durationMs": { "type": "integer", "description": "Session duration in milliseconds." },
+        "sampleRate": { "type": "integer", "description": "Audio sample rate in Hz." },
+        "noiseFloorDb": { "type": "number", "description": "Measured vocal noise floor in dBFS." },
+        "peakDb": { "type": "number", "description": "Measured vocal peak level in dBFS." },
+        "vocalGainDb": { "type": "number", "description": "Vocal track fader gain in dB." },
+        "beatGainDb": { "type": "number", "description": "Beat stem fader gain in dB." },
+        "latencyOffsetMs": { "type": "integer", "description": "Vocal-to-beat alignment offset in ms." },
+        "noiseGateDb": { "type": "number", "description": "Noise reduction gate threshold in dBFS." },
+        "highPassHz": { "type": "integer", "description": "High-pass rumble filter cutoff in Hz." },
+        "eqLowDb": { "type": "number", "description": "Low shelf EQ gain in dB." },
+        "eqMidDb": { "type": "number", "description": "Mid presence EQ gain in dB." },
+        "eqHighDb": { "type": "number", "description": "High air EQ gain in dB." },
+        "compThresholdDb": { "type": "number", "description": "Compressor threshold in dBFS." },
+        "compRatio": { "type": "number", "description": "Compressor ratio." },
+        "targetLufs": { "type": "number", "description": "Auto-normalization target in LUFS." },
+        "autoNormalizeEnabled": { "type": "boolean", "description": "Whether loudness normalization is enabled." },
+        "aiCleanedApplied": { "type": "boolean", "description": "Whether AI cleanup preset has been applied." },
+        "aiSummary": { "type": "string", "description": "Optional AI mastering engineer analysis summary." },
+        "status": {
+          "type": "string",
+          "enum": ["RAW", "MIXED", "MASTERED"],
+          "description": "Session production stage."
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId", "title", "beatName", "beatBpm", "routingMode", "durationMs", "sampleRate",
+        "noiseFloorDb", "peakDb", "vocalGainDb", "beatGainDb", "latencyOffsetMs",
+        "noiseGateDb", "highPassHz", "eqLowDb", "eqMidDb", "eqHighDb",
+        "compThresholdDb", "compRatio", "targetLufs", "autoNormalizeEnabled",
+        "aiCleanedApplied", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "DistributionRelease": {
+      "title": "DistributionRelease",
+      "description": "Artist release metadata and distribution liaison submission draft.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "sessionId": { "type": "string", "description": "Linked FreestyleSession ID." },
+        "trackTitle": { "type": "string", "description": "Release track title." },
+        "artistName": { "type": "string", "description": "Credited artist name." },
+        "genre": { "type": "string", "description": "Primary genre." },
+        "moodTags": { "type": "string", "description": "Comma-separated mood/style tags." },
+        "bioPitch": { "type": "string", "description": "Editorial & playlist pitch note." },
+        "targetPlatform": { "type": "string", "description": "Selected streaming or distribution liaison." },
+        "masteredFormat": { "type": "string", "description": "Exported audio format (WAV_24 / M4A_256)." },
+        "lufsVerified": { "type": "boolean", "description": "Whether -14 LUFS readiness check passed." },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "READY", "DISPATCHED"],
+          "description": "Release workflow status."
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId", "sessionId", "trackTitle", "artistName", "genre",
+        "targetPlatform", "masteredFormat", "lufsVerified", "status",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudioProfile" },
+      "description": "Per-user studio preferences and artist alias."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FreestyleSession" },
+      "description": "Synced freestyle recording sessions and mixing/mastering parameters."
+    },
+    "/users/{userId}/releases/{releaseId}": {
+      "schema": { "$ref": "#/entities/DistributionRelease" },
+      "description": "Artist distribution drafts and release metadata."
+    }
+  }
+}

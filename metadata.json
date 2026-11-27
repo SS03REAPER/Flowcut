@@ -1,0 +1,6 @@
+{
+  "name": "FlowCut",
+  "description": "Mobile freestyle vocal capture, dual-channel beat routing, on-device mixing & mastering suite, AI audio cleanup, and release distribution prep.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
